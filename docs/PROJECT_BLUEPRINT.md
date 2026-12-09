@@ -1,5 +1,8 @@
 # PROJECT_BLUEPRINT.md — Cross-Platform Parental Control Ecosystem
 
+> Current backend behavior is documented in [the API reference](API.md). New policies have empty website restrictions. Parents can add, edit, and remove their own domain rules. The predefined adult category was retired, and existing manual domain rules are preserved.
+
+
 > **Document status:** v1.0 — written 19 Nov 2026.
 > **Audience:** a solo developer (Nobara Linux, 8 GB RAM, Ryzen 3 5300U, physical Android device, no Mac yet).
 > **How to read this:** Sections 1–4 define *what* and *why*. Sections 5–11 define *how it is built*. Sections 12–15 are *tooling and research*. Section 16 is the *build order*. Sections 17–20 cover practice, cost, risks and references.
@@ -227,7 +230,7 @@ Legend: **S** = Standard mode (ordinary app, user-granted special accesses). **D
 | Bedtime / school / custom schedules | Local schedule evaluation using device clock *corrected by server-time offset* | ✅ | ✅ | **Clock tampering**: child changes time/timezone. Mitigate: store server-time offset, listen to `ACTION_TIME_CHANGED`/`ACTION_TIMEZONE_CHANGED`, compare with `SystemClock.elapsedRealtime()`, flag and optionally lock. DO can `setAutoTimeRequired`/restrict date-time config 🟡. |
 | Temporary extension | Server issues `PolicyException` → included in next compiled policy; FCM wake | ✅ | ✅ | Needs connectivity to grant; offline devices get it on reconnect. |
 | Block websites (domain list) | Local `VpnService` DNS filter (null-routing/NXDOMAIN for blocked domains) | 🟡 | ✅ | Child can turn VPN off in Settings (S). DO can set always-on VPN (`setAlwaysOnVpnPackage`, lockdown). DoH/DoT in browsers (e.g. "Secure DNS", Private DNS) can bypass plain-DNS filtering unless handled (block known DoH endpoints, require system Private DNS off/forced). Only one VPN app active at a time. Play requires VPN to be core functionality with prominent disclosure. |
-| Website categories | Domain→category lists (e.g. open blocklists, §12.3) compiled to a local lookup (hash set / bloom filter) | 🟡 | 🟡 | List licensing and size (memory!). Start with 5–10 coarse categories (adult, gambling, malware, social, games, streaming). |
+| Website categories | Domain→category lists (e.g. open blocklists, §12.3) compiled to a local lookup (hash set / bloom filter) | 🟡 | 🟡 | List licensing and size (memory!). Start with 5–10 coarse categories (gambling, malware, social, games, streaming). |
 | Allow-list (kid-safe-only) mode | DNS default-deny + allowed domains | 🟡 | ✅ | Breaks CDNs/third-party domains; needs a curated helper list. |
 | Activity reports | Batches of sessions + aggregates | ✅ | ✅ | |
 | Limit-reached alerts | Device event → backend → FCM/Expo push to parent | ✅ | ✅ | |
@@ -693,8 +696,8 @@ export interface EmergencyState {
     "mode": "DENYLIST",
     "blockedDomains": [{ "domain": "example-bad.com", "includeSubdomains": true }],
     "allowedDomains": [{ "domain": "khanacademy.org", "includeSubdomains": true }],
-    "blockedCategories": ["ADULT", "GAMBLING", "MALWARE"],
-    "safeSearch": true
+    "blockedCategories": [],
+    "safeSearch": false
   },
   "schedules": [
     { "id": "sch_bed", "name": "Bedtime", "kind": "BEDTIME",
@@ -791,7 +794,7 @@ flowchart LR
   "schedules": [ /* as in document */ ],
   "exceptions": [ /* as in document */ ],
   "dns": { "mode": "DENYLIST", "blocked": ["example-bad.com"], "allowed": ["khanacademy.org"],
-           "categoryLists": [{ "id": "ADULT", "url": "/api/v1/catalog/domain-lists/ADULT?v=42", "sha256": "…" }] },
+           "categoryLists": [] },
   "unsupportedRules": []
 }
 ```

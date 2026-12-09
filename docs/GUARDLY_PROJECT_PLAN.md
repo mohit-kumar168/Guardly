@@ -1,5 +1,8 @@
 # Guardly — Implementation Project Plan
 
+> Current backend behavior is documented in [the API reference](API.md). New policies have empty website restrictions. Parents can add, edit, and remove their own domain rules. The predefined adult category was retired, and existing manual domain rules are preserved.
+
+
 ## Goal Description
 
 Create a comprehensive, **feasible, and cost-minimised** project plan for **Guardly** — a cross-platform parental control ecosystem where parents can link and control what their children view and watch across all devices. The system includes:
