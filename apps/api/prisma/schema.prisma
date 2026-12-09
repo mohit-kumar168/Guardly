@@ -1,8 +1,6 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -11,6 +9,10 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// ---------------------------------------------------------------------------
+// Enums — existing
+// ---------------------------------------------------------------------------
 
 enum UserRole {
   PARENT
@@ -21,6 +23,9 @@ enum DevicePlatform {
   ANDROID
   IOS
   BROWSER
+  CHROME
+  EDGE
+  FIREFOX
 }
 
 enum DeviceStatus {
@@ -37,6 +42,7 @@ enum RuleType {
 enum RuleAction {
   ALLOW
   BLOCK
+  LIMIT
 }
 
 enum OverrideType {
@@ -77,19 +83,90 @@ enum NotificationType {
   SCREENSHOT_SESSION_ENDED
   SCREENSHOT_FAILED
   PARENT_INVITATION
+  POLICY_UPDATED
+  DEVICE_REVOKED
+  TAMPER_DETECTED
+  DEVICE_STALE
+  PASSWORD_RESET
+  EMAIL_VERIFIED
 }
 
+// ---------------------------------------------------------------------------
+// New enums
+// ---------------------------------------------------------------------------
+
+enum FamilyRole {
+  OWNER
+  GUARDIAN
+  VIEWER
+}
+
+enum EnforcementTier {
+  STANDARD
+  DEVICE_OWNER
+  SCREEN_TIME_CHILD
+  BROWSER_ONLY
+}
+
+enum CapabilityState {
+  ACTIVE
+  PERMISSION_REQUIRED
+  DEGRADED
+  UNSUPPORTED
+}
+
+enum DeliveryStatus {
+  APPLIED
+  PARTIAL
+  FAILED
+  SKIPPED_UNSUPPORTED
+}
+
+enum AttemptKind {
+  APP
+  DOMAIN
+  SCHEDULE
+  LIMIT
+}
+
+enum AggKind {
+  TOTAL
+  APP
+  CATEGORY
+  DOMAIN
+}
+
+enum UsageSource {
+  DEVICE_APP
+  BROWSER_EXTENSION
+  DNS
+}
+
+enum VerificationTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+// ---------------------------------------------------------------------------
+// Models — existing (augmented with additive columns)
+// ---------------------------------------------------------------------------
+
 model User {
-  id           String    @id @default(uuid()) @db.Uuid
-  role         UserRole
-  name         String
-  email        String?   @unique
-  passwordHash String?
-  isActive     Boolean   @default(true)
-  familyId     String?   @db.Uuid
-  lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                   String    @id @default(uuid()) @db.Uuid
+  role                 UserRole
+  name                 String
+  email                String?   @unique
+  passwordHash         String?
+  isActive             Boolean   @default(true)
+  familyId             String?   @db.Uuid
+  lastLoginAt          DateTime?
+  // new additive columns
+  birthYear            Int?
+  avatarColor          String?
+  emailVerifiedAt      DateTime?
+  deletionRequestedAt  DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   family Family? @relation(fields: [familyId], references: [id], onDelete: SetNull)
 
@@ -101,6 +178,9 @@ model User {
   screenshotSessionsMade ScreenshotSession[]
   notifications          Notification[]
   auditLogs              AuditLog[]
+  familyMembers          FamilyMember[]
+  verificationTokens     VerificationToken[]
+  pushTokens             PushToken[]
 
   @@index([familyId, role])
   @@map("users")
@@ -112,6 +192,11 @@ model Session {
   deviceId         String?   @db.Uuid
   refreshTokenHash String    @unique
   pushToken        String?
+  // new additive columns
+  tokenFamily      String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rotatedAt        DateTime?
+  userAgent        String?
+  ipAddress        String?
   expiresAt        DateTime
   revokedAt        DateTime?
   lastUsedAt       DateTime  @default(now())
@@ -122,31 +207,57 @@ model Session {
 
   @@index([userId])
   @@index([deviceId])
+  @@index([tokenFamily])
+  @@index([expiresAt])
   @@map("sessions")
 }
 
 model Family {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                  String    @id @default(uuid()) @db.Uuid
+  name                String
+  // new additive columns
+  timezone            String    @default("UTC")
+  deletionRequestedAt DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  members     User[]
-  invitations Invitation[]
-  policies    Policy[]
-  auditLogs   AuditLog[]
+  members      User[]
+  invitations  Invitation[]
+  policies     Policy[]
+  auditLogs    AuditLog[]
+  familyMembers FamilyMember[]
+  devicePairings DevicePairing[]
 
   @@map("families")
 }
 
+model FamilyMember {
+  id       String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  familyId String     @db.Uuid
+  userId   String     @db.Uuid
+  role     FamilyRole @default(GUARDIAN)
+  createdAt DateTime  @default(now())
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, userId])
+  @@index([userId])
+  @@index([familyId])
+  @@map("family_members")
+}
+
 model Invitation {
-  id         String    @id @default(uuid()) @db.Uuid
-  familyId   String    @db.Uuid
-  email      String
-  tokenHash  String    @unique
-  expiresAt  DateTime
-  acceptedAt DateTime?
-  createdAt  DateTime  @default(now())
+  id          String    @id @default(uuid()) @db.Uuid
+  familyId    String    @db.Uuid
+  email       String
+  tokenHash   String    @unique
+  // new additive columns
+  role        FamilyRole @default(GUARDIAN)
+  invitedById String?   @db.Uuid
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
 
   family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
 
@@ -155,17 +266,33 @@ model Invitation {
   @@map("invitations")
 }
 
+model VerificationToken {
+  id         String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String                @db.Uuid
+  type       VerificationTokenType
+  tokenHash  String                @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime              @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+  @@map("verification_tokens")
+}
+
 model Device {
-  id               String         @id @default(uuid()) @db.Uuid
-  childId          String         @db.Uuid
+  id               String          @id @default(uuid()) @db.Uuid
+  childId          String          @db.Uuid
   name             String
   platform         DevicePlatform
   osVersion        String?
   appVersion       String?
-  status           DeviceStatus   @default(PENDING)
-  pairingCodeHash  String?        @unique
+  status           DeviceStatus    @default(PENDING)
+  pairingCodeHash  String?         @unique
   pairingExpiresAt DateTime?
-  isOnline         Boolean        @default(false)
+  isOnline         Boolean         @default(false)
   lastSeenAt       DateTime?
   pairedAt         DateTime?
   revokedAt        DateTime?
@@ -175,6 +302,18 @@ model Device {
   screenshotConsent     ConsentStatus @default(NOT_ASKED)
   screenshotConsentAt   DateTime?
   disclosureVersion     String?
+
+  // new additive columns
+  familyId              String?         @db.Uuid
+  enforcementTier       EnforcementTier @default(STANDARD)
+  manufacturer          String?
+  model                 String?
+  desiredPolicyVersion  Int             @default(0)
+  appliedPolicyVersion  Int             @default(0)
+  lastAckAt             DateTime?
+  pushToken             String?
+  pushPlatform          String?
+  timeOffsetMs          Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -186,10 +325,110 @@ model Device {
   appUsages          AppUsage[]
   websiteUsages      WebsiteUsage[]
   screenshotSessions ScreenshotSession[]
+  capabilities       DeviceCapability[]
+  deviceSessions     DeviceSession[]
+  heartbeats         DeviceHeartbeat[]
+  installedApps      InstalledApp[]
+  policyDeliveries   PolicyDelivery[]
+  ingestBatches      IngestBatch[]
+  appUsageSessions   AppUsageSession[]
+  websiteVisits      WebsiteVisit[]
+  blockedAttempts    BlockedAttempt[]
+  usageDailyAggregates UsageDailyAggregate[]
 
   @@index([childId, status])
   @@index([status, isOnline, lastSeenAt])
+  @@index([familyId, status])
   @@map("devices")
+}
+
+model DevicePairing {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  familyId     String    @db.Uuid
+  childId      String    @db.Uuid
+  codeHash     String    @unique
+  platformHint String?
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  attempts     Int       @default(0)
+  maxAttempts  Int       @default(5)
+  createdById  String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@index([familyId, childId])
+  @@index([expiresAt])
+  @@map("device_pairings")
+}
+
+model DeviceCapability {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId       String          @db.Uuid
+  key            String
+  state          CapabilityState
+  reason         String?
+  requiredAction String?
+  since          DateTime        @default(now())
+  updatedAt      DateTime        @default(now()) @updatedAt
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, key])
+  @@map("device_capabilities")
+}
+
+model DeviceSession {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId    String    @db.Uuid
+  tokenHash   String    @unique
+  tokenFamily String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicKey   String?
+  pushToken   String?
+  rotatedAt   DateTime?
+  revokedAt   DateTime?
+  expiresAt   DateTime
+  lastUsedAt  DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId])
+  @@index([tokenFamily])
+  @@index([expiresAt])
+  @@map("device_sessions")
+}
+
+model DeviceHeartbeat {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId    String    @db.Uuid
+  at          DateTime  @default(now())
+  batteryPct  Int?
+  netType     String?
+  permissions Json?
+  appVersion  String?
+  deviceTime  DateTime?
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, at(sort: Desc)])
+  @@index([at])
+  @@map("device_heartbeats")
+}
+
+model InstalledApp {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId    String    @db.Uuid
+  appId       String
+  label       String
+  versionName String?
+  firstSeenAt DateTime  @default(now())
+  removedAt   DateTime?
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, appId])
+  @@map("installed_apps")
 }
 
 model Policy {
@@ -198,6 +437,12 @@ model Policy {
   childId           String?  @unique @db.Uuid
   isActive          Boolean  @default(true)
   dailyLimitMinutes Int?
+  // new additive columns
+  currentVersion    Int      @default(1)
+  timezone          String   @default("UTC")
+  timezoneMode      String   @default("fixed")
+  dayResetTime      String   @default("00:00")
+  document          Json?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -206,9 +451,41 @@ model Policy {
 
   rules     PolicyRule[]
   schedules Schedule[]
+  versions  PolicyVersion[]
 
   @@index([familyId])
   @@map("policies")
+}
+
+model PolicyVersion {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  policyId    String   @db.Uuid
+  version     Int
+  document    Json
+  createdById String?  @db.Uuid
+  changeNote  String?
+  createdAt   DateTime @default(now())
+
+  policy Policy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@unique([policyId, version])
+  @@index([policyId])
+  @@map("policy_versions")
+}
+
+model PolicyDelivery {
+  id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId   String         @db.Uuid
+  version    Int
+  status     DeliveryStatus
+  results    Json?
+  appliedAt  DateTime?
+  receivedAt DateTime       @default(now())
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, receivedAt(sort: Desc)])
+  @@map("policy_deliveries")
 }
 
 model PolicyRule {
@@ -303,6 +580,110 @@ model WebsiteUsage {
   @@map("website_usage")
 }
 
+model IngestBatch {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  deviceId         String   @db.Uuid
+  batchId          String
+  receivedAt       DateTime @default(now())
+  sessionsCount    Int      @default(0)
+  visitsCount      Int      @default(0)
+  attemptsCount    Int      @default(0)
+  duplicatesCount  Int      @default(0)
+  rejected         Json?
+  responseSnapshot Json?
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, batchId])
+  @@index([receivedAt])
+  @@map("ingest_batches")
+}
+
+model AppUsageSession {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  familyId        String      @db.Uuid
+  childId         String      @db.Uuid
+  deviceId        String      @db.Uuid
+  appKey          String
+  appName         String?
+  clientSessionId String
+  startedAt       DateTime
+  endedAt         DateTime
+  durationSec     Int
+  source          UsageSource @default(DEVICE_APP)
+  createdAt       DateTime    @default(now())
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, clientSessionId])
+  @@index([childId, startedAt])
+  @@index([deviceId, startedAt])
+  @@index([familyId, startedAt])
+  @@map("app_usage_sessions")
+}
+
+model WebsiteVisit {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  familyId      String      @db.Uuid
+  childId       String      @db.Uuid
+  deviceId      String      @db.Uuid
+  domain        String
+  visitedAt     DateTime
+  activeSec     Int?
+  source        UsageSource
+  blocked       Boolean     @default(false)
+  clientEventId String
+  createdAt     DateTime    @default(now())
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, clientEventId])
+  @@index([childId, visitedAt])
+  @@index([childId, domain])
+  @@map("website_visits")
+}
+
+model BlockedAttempt {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  familyId      String      @db.Uuid
+  childId       String      @db.Uuid
+  deviceId      String      @db.Uuid
+  kind          AttemptKind
+  subject       String
+  reason        String
+  occurredAt    DateTime
+  clientEventId String
+  createdAt     DateTime    @default(now())
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, clientEventId])
+  @@index([childId, occurredAt])
+  @@map("blocked_attempts")
+}
+
+model UsageDailyAggregate {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  familyId        String      @db.Uuid
+  childId         String      @db.Uuid
+  deviceId        String      @db.Uuid
+  localDate       DateTime    @db.Date
+  kind            AggKind
+  subjectKey      String      @default("")
+  source          UsageSource @default(DEVICE_APP)
+  seconds         Int         @default(0)
+  sessionCount    Int         @default(0)
+  blockedAttempts Int         @default(0)
+  updatedAt       DateTime    @default(now()) @updatedAt
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, childId, localDate, kind, subjectKey, source], map: "usage_aggregate_device_child_day_kind_subject_source_key")
+  @@index([childId, localDate])
+  @@index([familyId, localDate])
+  @@map("usage_daily_aggregates")
+}
+
 model ScreenshotSession {
   id              String                  @id @default(uuid()) @db.Uuid
   deviceId        String                  @db.Uuid
@@ -354,29 +735,52 @@ model Notification {
   data      Json?
   sentAt    DateTime?
   readAt    DateTime?
+  // new additive columns
+  familyId  String?          @db.Uuid
+  childId   String?          @db.Uuid
+  dedupeKey String?          @unique
   createdAt DateTime         @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt, createdAt])
+  @@index([familyId, createdAt])
   @@map("notifications")
 }
 
 model AuditLog {
-  id         String   @id @default(uuid()) @db.Uuid
-  familyId   String?  @db.Uuid
-  userId     String?  @db.Uuid
-  action     String
-  targetType String?
-  targetId   String?
-  details    Json?
-  ipAddress  String?
-  createdAt  DateTime @default(now())
+  id             String   @id @default(uuid()) @db.Uuid
+  familyId       String?  @db.Uuid
+  userId         String?  @db.Uuid
+  action         String
+  targetType     String?
+  targetId       String?
+  details        Json?
+  ipAddress      String?
+  // new additive columns
+  actorDeviceId  String?  @db.Uuid
+  userAgentHash  String?
+  createdAt      DateTime @default(now())
 
   family Family? @relation(fields: [familyId], references: [id], onDelete: SetNull)
   user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([familyId, createdAt])
   @@index([userId, createdAt])
+  @@index([actorDeviceId, createdAt])
   @@map("audit_logs")
+}
+
+model PushToken {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String   @db.Uuid
+  platform   String
+  token      String   @unique
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
 }
