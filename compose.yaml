@@ -1,0 +1,36 @@
+name: guardly
+
+services:
+  api:
+    build:
+      context: .
+      target: api
+    init: true
+    env_file:
+      - path: ./apps/api/.env
+    environment:
+      PORT: "8000"
+    ports:
+      - "${GUARDLY_API_BIND:-127.0.0.1}:${GUARDLY_API_PORT:-8001}:8000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  mobile:
+    build:
+      context: .
+      target: mobile
+    init: true
+    environment:
+      EXPO_PACKAGER_PROXY_URL: "http://${GUARDLY_MOBILE_HOST:-localhost}:${GUARDLY_METRO_PORT:-8081}"
+    ports:
+      - "${GUARDLY_METRO_BIND:-127.0.0.1}:${GUARDLY_METRO_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/status').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s

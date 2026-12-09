@@ -1,62 +1,102 @@
-import type { Request, Response, NextFunction, ErrorRequestHandler } from "express";
+import type { ErrorRequestHandler, RequestHandler } from "express";
 import { ApiError } from "../utils/apiError";
-import { env } from "../config/env";
 import { logger } from "../config/logger";
 
-/**
- * 404 Route Not Found Middleware.
- */
-export const notFoundHandler = (
-  req: Request,
-  _res: Response,
-  next: NextFunction
-): void => {
-  next(ApiError.notFound(`Route not found: ${req.method} ${req.originalUrl}`));
+export const notFoundHandler: RequestHandler = (_req, _res, next) => {
+  next(ApiError.notFound("Route not found", [], "NOT_FOUND"));
 };
 
-/**
- * Global Centralized Error Handling Middleware.
- */
 export const errorHandler: ErrorRequestHandler = (
-  err: any,
-  _req: Request,
-  res: Response,
-  _next: NextFunction
-): void => {
-  // If the error is an operational ApiError
-  if (err instanceof ApiError) {
-    res.status(err.statusCode).json({
-      success: false,
-      statusCode: err.statusCode,
-      message: err.message,
-      errors: err.errors,
-      ...(env.NODE_ENV === "development" ? { stack: err.stack } : {}),
-    });
-    return;
+  error: unknown,
+  req,
+  res,
+  next,
+) => {
+  if (res.headersSent) return next(error);
+
+  let problem: ApiError;
+  if (error instanceof ApiError) {
+    problem = error;
+  } else {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? error.code
+        : undefined;
+    const type =
+      typeof error === "object" && error !== null && "type" in error
+        ? error.type
+        : undefined;
+    switch (code ?? type) {
+      case "entity.parse.failed":
+        problem = ApiError.badRequest(
+          "Malformed JSON payload",
+          [],
+          "VALIDATION_ERROR",
+        );
+        break;
+      case "entity.too.large":
+        problem = new ApiError(
+          413,
+          "Request payload too large",
+          [],
+          "",
+          "PAYLOAD_TOO_LARGE",
+        );
+        break;
+      case "encoding.unsupported":
+      case "charset.unsupported":
+        problem = new ApiError(
+          415,
+          "Unsupported request encoding",
+          [],
+          "",
+          "UNSUPPORTED_MEDIA_TYPE",
+        );
+        break;
+      case "P2002":
+      case "P2034":
+        problem = ApiError.conflict(
+          "Resource changed or already exists",
+          [],
+          "CONFLICT",
+        );
+        break;
+      case "P2025":
+        problem = ApiError.notFound("Resource not found", [], "NOT_FOUND");
+        break;
+      default:
+        // Prisma and parser messages can embed request payloads or connection details.
+        logger.error(
+          {
+            code,
+            name: error instanceof Error ? error.name : undefined,
+            requestId: req.requestId,
+          },
+          "Unhandled application error",
+        );
+        problem = ApiError.internal("Internal server error", [], "INTERNAL");
+    }
   }
 
-  // Handle malformed JSON body from express.json()
-  if (err.type === "entity.parse.failed" || (err instanceof SyntaxError && "body" in err)) {
-    res.status(400).json({
-      success: false,
-      statusCode: 400,
-      message: "Malformed JSON payload in request body",
-      errors: [],
-    });
-    return;
-  }
-
-  // Handle other unexpected errors
-  logger.error(err, "Unhandled application error");
-
-  const statusCode = typeof err.statusCode === "number" ? err.statusCode : 500;
-  const isProd = env.NODE_ENV === "production";
-
-  res.status(statusCode).json({
+  res.status(problem.statusCode).json({
     success: false,
-    statusCode,
-    message: isProd ? "Internal Server Error" : err.message || "Internal Server Error",
-    errors: [],
-    ...(!isProd ? { stack: err.stack } : {}),
+    statusCode: problem.statusCode,
+    code:
+      problem.code ??
+      (
+        {
+          400: "BAD_REQUEST",
+          401: "UNAUTHENTICATED",
+          403: "FORBIDDEN",
+          404: "NOT_FOUND",
+          409: "CONFLICT",
+          410: "GONE",
+          503: "UNAVAILABLE",
+        } as Record<number, string>
+      )[problem.statusCode] ??
+      "REQUEST_FAILED",
+    message: problem.message,
+    errors: problem.errors,
+    requestId: req.requestId,
   });
 };
