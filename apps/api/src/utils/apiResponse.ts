@@ -28,11 +28,18 @@ export class ApiResponse<T = unknown> {
     });
   }
 
-  static success<T>(data: T, message = "Success", statusCode = 200): ApiResponse<T> {
+  static success<T>(
+    data: T,
+    message = "Success",
+    statusCode = 200,
+  ): ApiResponse<T> {
     return new ApiResponse(statusCode, data, message);
   }
 
-  static created<T>(data: T, message = "Resource created successfully"): ApiResponse<T> {
+  static created<T>(
+    data: T,
+    message = "Resource created successfully",
+  ): ApiResponse<T> {
     return new ApiResponse(201, data, message);
   }
 }

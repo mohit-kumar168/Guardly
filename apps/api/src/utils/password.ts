@@ -11,10 +11,12 @@ import { ApiError } from "./apiError";
  */
 export async function hashPassword(
   password: string,
-  saltRounds: number = env.BCRYPT_SALT_ROUNDS
+  saltRounds: number = env.BCRYPT_SALT_ROUNDS,
 ): Promise<string> {
-  if (!password || typeof password !== "string") {
-    throw ApiError.badRequest("Password must be a non-empty string");
+  if (!password || Buffer.byteLength(password) > 72) {
+    throw ApiError.badRequest(
+      "Password must contain between 1 and 72 UTF-8 bytes",
+    );
   }
 
   return bcrypt.hash(password, saltRounds);
@@ -29,9 +31,9 @@ export async function hashPassword(
  */
 export async function verifyPassword(
   password: string,
-  hash: string | null | undefined
+  hash: string | null | undefined,
 ): Promise<boolean> {
-  if (!password || !hash) {
+  if (!password || Buffer.byteLength(password) > 72 || !hash) {
     return false;
   }
 
