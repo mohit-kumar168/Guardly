@@ -39,6 +39,10 @@ const envSchema = z.object({
 
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.email().default("noreply@guardly.local"),
+  EMAIL_LOG_PREVIEW: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
 
   FCM_PROJECT_ID: z.string().optional(),
@@ -56,6 +60,9 @@ if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
 }
 if (env.NODE_ENV === "production" && !env.POLICY_SIGNING_PRIVATE_KEY) {
   throw new Error("Production requires POLICY_SIGNING_PRIVATE_KEY");
+}
+if (env.EMAIL_LOG_PREVIEW && env.NODE_ENV !== "development") {
+  throw new Error("EMAIL_LOG_PREVIEW can only be enabled in development");
 }
 
 export type Env = typeof env;
