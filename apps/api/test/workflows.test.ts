@@ -167,6 +167,20 @@ test.skipIf(!testUrl)(
       { domain: "example.com", includeSubdomains: false },
     ]);
     expect(synced.body.data.compiled.payload.dns.categoryLists).toEqual([]);
+    const preview = await api
+      .get(`${devicePath}/policy-preview`)
+      .set("Authorization", parent)
+      .expect(200);
+    expect(preview.body.data).toEqual(synced.body.data.compiled);
+    await api
+      .get(`${devicePath}/policy-preview`)
+      .set("Authorization", other)
+      .expect(404);
+    await api
+      .get(`${devicePath}/policy-preview`)
+      .set("Authorization", device)
+      .expect(401);
+
     const etag = synced.headers.etag;
     if (!etag) throw new Error("Policy response is missing an ETag");
     await api
@@ -252,6 +266,18 @@ test.skipIf(!testUrl)(
         0,
       ),
     ).toBe(1);
+    const activitiesUrl = `${childPath}/activities?kind=sessions&from=${day}&to=${end.toISOString().slice(0, 10)}&newest=true`;
+    const filtered = await api
+      .get(`${activitiesUrl}&deviceId=${paired.body.data.deviceId}`)
+      .set("Authorization", parent)
+      .expect(200);
+    expect(filtered.body.data.data).toHaveLength(1);
+    await api
+      .get(`${activitiesUrl}&deviceId=${randomUUID()}`)
+      .set("Authorization", parent)
+      .expect(200)
+      .expect((response) => expect(response.body.data.data).toEqual([]));
+
     const hourly = await api
       .get(
         `${childPath}/usage?groupBy=hour&from=${day}&to=${end.toISOString().slice(0, 10)}`,
