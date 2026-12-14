@@ -1,7 +1,7 @@
 import { requestContext } from "../../utils/requestContext";
 import type { Request, Response } from "express";
 import { authService } from "./auth.service";
-import { ApiResponse } from "../../utils";
+import { ApiResponse, parseDurationToMs } from "../../utils";
 import { env } from "../../config/env";
 
 const cookieOptions = {
@@ -15,8 +15,14 @@ function setAuthCookies(
   res: Response,
   tokens: { accessToken: string; refreshToken: string },
 ) {
-  res.cookie("accessToken", tokens.accessToken, cookieOptions);
-  res.cookie("refreshToken", tokens.refreshToken, cookieOptions);
+  res.cookie("accessToken", tokens.accessToken, {
+    ...cookieOptions,
+    maxAge: parseDurationToMs(env.JWT_ACCESS_EXPIRES_IN),
+  });
+  res.cookie("refreshToken", tokens.refreshToken, {
+    ...cookieOptions,
+    maxAge: parseDurationToMs(env.JWT_REFRESH_EXPIRES_IN),
+  });
 }
 
 function clearAuthCookies(res: Response) {

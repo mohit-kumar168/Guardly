@@ -107,7 +107,17 @@ export const activityRepository = {
       take: 10001,
     }),
   feed: (familyId: string, childId: string, query: FeedQuery) => {
-    const where = { familyId, childId, id: { gt: decodeCursor(query.cursor) } };
+    const cursor = decodeCursor(query.cursor);
+    const where = {
+      familyId,
+      childId,
+      deviceId: query.deviceId,
+      id: query.newest ? undefined : { gt: cursor },
+    };
+    const page = {
+      cursor: query.newest && cursor ? { id: cursor } : undefined,
+      skip: query.newest && cursor ? 1 : undefined,
+    };
     const interval = { gte: new Date(query.from), lt: throughDay(query.to) };
     const orderBy = { id: "asc" } as const;
     const take = query.limit + 1;
@@ -115,19 +125,28 @@ export const activityRepository = {
       case "sessions":
         return prisma.appUsageSession.findMany({
           where: { ...where, startedAt: interval },
-          orderBy,
+          ...page,
+          orderBy: query.newest
+            ? [{ startedAt: "desc" }, { id: "desc" }]
+            : orderBy,
           take,
         });
       case "visits":
         return prisma.websiteVisit.findMany({
           where: { ...where, visitedAt: interval },
-          orderBy,
+          ...page,
+          orderBy: query.newest
+            ? [{ visitedAt: "desc" }, { id: "desc" }]
+            : orderBy,
           take,
         });
       case "blockedAttempts":
         return prisma.blockedAttempt.findMany({
           where: { ...where, occurredAt: interval },
-          orderBy,
+          ...page,
+          orderBy: query.newest
+            ? [{ occurredAt: "desc" }, { id: "desc" }]
+            : orderBy,
           take,
         });
     }

@@ -6,6 +6,10 @@
 !apps/api/**
 !apps/mobile/
 !apps/mobile/**
+!apps/child-mobile/
+!apps/child-mobile/package.json
+!apps/dashboard/
+!apps/dashboard/**
 **/.env
 **/.env.*
 **/node_modules

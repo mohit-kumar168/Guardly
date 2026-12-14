@@ -1,8 +1,8 @@
 # Guardly
 
-Run the API and Expo development server together from the repository root with Docker Compose.
+Run the parent dashboard, API, and Expo development server together from the repository root with Docker Compose.
 
-## Run both apps
+## Run Guardly
 
 1. Keep your existing `apps/api/.env`. The API container reads it at runtime for Supabase and JWT configuration. See the [API setup guide](apps/api/README.md) for required values.
 2. Run:
@@ -12,7 +12,8 @@ Run the API and Expo development server together from the repository root with D
    docker compose ps
    ```
 
-3. In Requestly, use `http://localhost:8001` as the API base URL. Send `GET /health` to check the API and `GET /ready` to check that the container can reach Supabase. Follow the [Requestly walkthrough](apps/api/TESTING.md) for authenticated requests.
+3. Open the parent dashboard at `http://localhost:3000`. See the [dashboard demo guide](apps/dashboard/README.md).
+4. In Requestly, use `http://localhost:8001` as the API base URL. Send `GET /health` to check the API and `GET /ready` to check that the container can reach Supabase. Follow the [Requestly walkthrough](apps/api/TESTING.md) for authenticated requests.
 
 The API uses port 8000 inside its container and port 8001 on the host. If a local Guardly process already uses 8001, stop it or run `GUARDLY_API_PORT=8002 docker compose up --build -d` and use port 8002 in Requestly.
 
@@ -34,7 +35,7 @@ The API binds to host loopback by default. If a future mobile flow needs to call
 ## Manage the containers
 
 ```sh
-docker compose logs -f api mobile
+docker compose logs -f dashboard api mobile
 docker compose up --build -d
 docker compose down
 ```

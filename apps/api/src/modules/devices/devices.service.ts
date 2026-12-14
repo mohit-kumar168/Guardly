@@ -423,6 +423,15 @@ export const devicesService = {
     };
   },
 
+  async getPolicyPreview(deviceId: string) {
+    const device = await devicesRepository.findDeviceDetailById(deviceId);
+    if (!device) throw ApiError.notFound("Device not found");
+
+    // A parent can inspect the compiled configuration without a device session or a policy delivery.
+    const result = await policyService.getCompiledPolicyForDevice(device);
+    return result?.compiled ?? null;
+  },
+
   updateDevice: async (
     params: { deviceId: string; familyId: string; actorUserId: string },
     input: UpdateDeviceInput,

@@ -86,6 +86,8 @@ export const usageQuerySchema = dayRange.extend({
   deviceId: z.uuid().optional(),
 });
 export const feedQuerySchema = dayRange.extend(cursorQuerySchema.shape).extend({
+  deviceId: z.uuid().optional(),
+  newest: z.enum(["true"]).optional(),
   kind: z.enum(["sessions", "visits", "blockedAttempts"]).default("sessions"),
 });
 export type ActivityBatch = z.infer<typeof activityBatchSchema>;

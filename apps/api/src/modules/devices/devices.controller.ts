@@ -53,6 +53,11 @@ export const devicesController = {
     ).send(res);
   },
 
+  async getPolicyPreview(req: Request, res: Response) {
+    const preview = await devicesService.getPolicyPreview(req.params.deviceId as string);
+    return ApiResponse.success(preview).send(res);
+  },
+
   async updateDevice(req: Request, res: Response) {
     const deviceId = req.params.deviceId as string;
     const result = await devicesService.updateDevice(

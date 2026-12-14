@@ -91,6 +91,14 @@ devicesRouter.get(
   devicesController.getDeviceDetail,
 );
 
+devicesRouter.get(
+  "/devices/:deviceId/policy-preview",
+  authenticate,
+  validate({ params: deviceIdParamSchema }),
+  requireDeviceAccess(undefined, "deviceId"),
+  devicesController.getPolicyPreview,
+);
+
 devicesRouter.patch(
   "/devices/:deviceId",
   authenticate,
