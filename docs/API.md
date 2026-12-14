@@ -2,7 +2,7 @@
 
 Paths below are relative to `/api/v1`, except the root health endpoints. Send JSON with `Content-Type: application/json`. Identifiers are UUIDs. Success responses use `{"success":true,"statusCode":200,"message":"Success","data":{}}`. List responses that support cursors return `data.data` and `data.page` containing `nextCursor` and `hasMore`. Reuse cursors with the same filters. Errors contain `success: false`, `statusCode`, `code`, `message`, `errors`, and `requestId`. HTTP 204 and 304 have empty bodies.
 
-- **Parent** uses a parent JWT in `Authorization: Bearer <accessToken>`. Browser clients send `X-Guardly-Client: web` and credentials on sign-in and refresh. The API issues HttpOnly, SameSite=Strict cookies with Secure enabled in production. Credentialed mutations require an exact configured Origin.
+- **Parent** uses a parent JWT in `Authorization: Bearer <accessToken>`. Browser clients send `X-Guardly-Client: web` and credentials on sign-in and refresh. The API issues HttpOnly, SameSite=Strict cookies with lifetimes matching their tokens and Secure enabled in production. Credentialed mutations require an exact configured Origin.
 - **Device** uses its own Bearer token. A device can only access its own device endpoints. Parent and device refresh tokens must be kept in secure storage. Serialize refresh requests per session. A reused rotated refresh token revokes that session and invalidates its access tokens.
 - **Member** includes family viewers. **Writer** is an owner or guardian. **Owner** refers to the family role. Cross-family resource requests receive 404. The default date and clock used for reports are the family's.
 
@@ -55,6 +55,7 @@ Child profiles never authenticate. Child creation automatically creates an empty
 | POST `/devices/auth/refresh` | Device refresh token | `{refreshToken}` → rotated credentials |
 | GET `/devices` | Member | Cursor list; `familyId`, `childId`, and `status` are optional filters |
 | GET or PATCH `/devices/:deviceId` | Member to read, writer to edit | Details, sync and latest heartbeat; patch `{name?,childId?}` within the family |
+| GET `/devices/:deviceId/policy-preview` | Member | Current platform-compiled policy preview, or null when no policy is active |
 | POST `/devices/:deviceId/revoke` | Writer | `{reason?}` → revoked status |
 | PUT `/devices/:deviceId/capabilities` | Device | `{capabilities:[{key,state,reason?,requiredAction?,since?}]}` |
 | PUT `/devices/:deviceId/push-token` | Device | `{token,platform}` |
@@ -93,8 +94,8 @@ curl -X POST "http://localhost:8000/api/v1/children/$CHILD_ID/policy/websites" \
 |---|---|---|
 | POST `/devices/:deviceId/activities/batch` | Device | `{batchId,deviceTime?,sessions?,visits?,blockedAttempts?}`; optional matching `Idempotency-Key`; 500 events total |
 | GET `/children/:childId/usage` | Member | `from`, `to` (inclusive YYYY-MM-DD), `groupBy=day\|week\|hour\|app\|category\|domain`, optional `deviceId` |
-| GET `/children/:childId/activities` | Member | UTC date range, cursor, limit, and `kind=sessions\|visits\|blockedAttempts` |
-| GET `/children/:childId/blocked-attempts` | Member | Same dates and pagination; blocked attempts only |
+| GET `/children/:childId/activities` | Member | UTC date range, cursor, limit, optional `deviceId`, optional `newest=true`, and `kind=sessions\|visits\|blockedAttempts` |
+| GET `/children/:childId/blocked-attempts` | Member | Same dates, device filter, sort, and pagination; blocked attempts only |
 | GET `/children/:childId/activity-export` | Owner | Same filters as the activity feed; page each event kind for a JSON export |
 | GET `/children/:childId/apps` | Member | Installed app union with catalogue categories |
 | GET `/notifications` | Parent | `limit`, `cursor`, `unreadOnly=true` |

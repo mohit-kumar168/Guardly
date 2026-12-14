@@ -40,7 +40,7 @@ The workflow tests insert isolated fixture rows. Use a disposable test database.
 
 ## Integrations and deployment boundaries
 
-- Set `RESEND_API_KEY` and a verified `EMAIL_FROM` to deliver invitations, verification, and recovery tokens. When credentials are absent the API does not send email. [Resend API](https://resend.com/docs/api-reference/emails/send-email)
+- Set `RESEND_API_KEY` and a verified `EMAIL_FROM` to deliver invitations, verification, and recovery tokens. For local development without a provider, set `EMAIL_LOG_PREVIEW=true` to print email contents (including tokens) to API logs; this setting is rejected outside development and does not send email. [Resend API](https://resend.com/docs/api-reference/emails/send-email)
 - Set `FCM_PROJECT_ID` and `FCM_SERVICE_ACCOUNT_JSON` to send FCM data messages. The app still has an in-app inbox and device polling. A direct APNs provider and parent WebSocket channel are pending. [FCM HTTP v1](https://firebase.google.com/docs/cloud-messaging/send/v1-api)
 - Rate limiting is process-local. An edge limit is needed to enforce a global quota on multi-replica deployments. Retention and stale-device jobs run in the API process. Stale-device transitions are claimed atomically, and retention deletes are repeatable.
 - Client policy enforcement, platform permissions, notification receipt, ownership reassignment behavior on installed clients, and offline key rollover require device testing. Android DNS filtering and browser filtering remain subject to the Phase 0 platform limits. iOS activity export and screenshots are outside this backend scope.
