@@ -4,7 +4,6 @@ import {
   DeviceStatus,
   EnforcementTier,
   UserRole,
-  CapabilityState,
   type DevicePlatform,
 } from "../../generated/prisma/enums";
 import type { DeviceCapabilityInput, InstalledAppInput } from "./devices.types";
@@ -404,60 +403,49 @@ export const devicesRepository = {
 
   upsertDeviceCapabilities: (
     deviceId: string,
-    capabilities: Array<{
-      key: string;
-      state: CapabilityState;
-      reason?: string;
-      requiredAction?: string;
-      since?: Date;
-    }>,
+    capabilities: DeviceCapabilityInput[],
     now: Date,
   ) => {
     return prisma.$transaction(async (tx) => {
+      // The device lock keeps reports and revocation serialized. Apply the whole report
+      // in one database round trip so WAN latency does not multiply by capability count.
       await tx.$queryRaw`SELECT id FROM devices WHERE id = ${deviceId}::uuid FOR UPDATE`;
       const device = await tx.device.findUniqueOrThrow({
         where: { id: deviceId, status: DeviceStatus.ACTIVE },
         select: { childId: true, child: { select: { familyId: true } } },
       });
-      const lost = [];
-      for (const cap of capabilities) {
-        const previous = await tx.deviceCapability.findUnique({
-          where: { deviceId_key: { deviceId, key: cap.key } },
-          select: { state: true },
-        });
-        if (
-          previous?.state === CapabilityState.ACTIVE &&
-          [CapabilityState.PERMISSION_REQUIRED, CapabilityState.DEGRADED].some(
-            (state) => state === cap.state,
-          )
-        ) {
-          lost.push(cap.key);
-        }
-        await tx.deviceCapability.upsert({
-          where: {
-            deviceId_key: {
-              deviceId,
-              key: cap.key,
-            },
-          },
-          update: {
-            state: cap.state,
-            reason: cap.reason ?? null,
-            requiredAction: cap.requiredAction ?? null,
-            ...(cap.since ? { since: cap.since } : {}),
-          },
-          create: {
-            deviceId,
-            key: cap.key,
-            state: cap.state,
-            reason: cap.reason ?? null,
-            requiredAction: cap.requiredAction ?? null,
-            since: cap.since ?? now,
-          },
-        });
-      }
-      return { childId: device.childId, familyId: device.child.familyId, lost };
-    });
+      const lost = await tx.$queryRaw<{ key: string }[]>`
+        WITH report AS (
+          SELECT * FROM jsonb_to_recordset(${JSON.stringify(capabilities)}::jsonb)
+            AS input(key text, state "CapabilityState", reason text,
+                     "requiredAction" text, since timestamp)
+        ),
+        previous AS MATERIALIZED (
+          SELECT key, state FROM device_capabilities WHERE "deviceId" = ${deviceId}::uuid
+        ),
+        saved AS (
+          INSERT INTO device_capabilities ("deviceId", key, state, reason, "requiredAction", since, "updatedAt")
+          SELECT ${deviceId}::uuid, key, state, reason, "requiredAction",
+                 COALESCE(since, ${now.toISOString()}::timestamp), ${now.toISOString()}::timestamp
+          FROM report
+          ON CONFLICT ("deviceId", key) DO UPDATE SET
+            state = EXCLUDED.state,
+            reason = EXCLUDED.reason,
+            "requiredAction" = EXCLUDED."requiredAction",
+            since = COALESCE((SELECT report.since FROM report WHERE report.key = EXCLUDED.key),
+                             device_capabilities.since),
+            "updatedAt" = EXCLUDED."updatedAt"
+          RETURNING key, state
+        )
+        SELECT saved.key FROM saved JOIN previous USING (key)
+        WHERE previous.state = 'ACTIVE' AND saved.state IN ('PERMISSION_REQUIRED', 'DEGRADED')
+      `;
+      return {
+        childId: device.childId,
+        familyId: device.child.familyId,
+        lost: lost.map(({ key }) => key),
+      };
+    }, { timeout: 8_000 });
   },
 
   updateDevicePushToken: (

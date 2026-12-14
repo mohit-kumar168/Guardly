@@ -91,7 +91,10 @@ export const refreshDeviceTokenSchema = z.object({
 });
 
 export const updateCapabilitiesSchema = z.object({
-  capabilities: z.array(deviceCapabilityInputSchema).max(100),
+  capabilities: z.array(deviceCapabilityInputSchema).max(100).refine(
+    (capabilities) => new Set(capabilities.map(({ key }) => key)).size === capabilities.length,
+    "Each capability key can appear only once",
+  ),
 });
 
 export const updateDevicePushTokenSchema = z.object({
