@@ -9,7 +9,17 @@ export interface EmailMessage {
 }
 
 export async function sendEmail(message: EmailMessage): Promise<void> {
-  if (env.NODE_ENV === "test" || !env.RESEND_API_KEY) {
+  if (env.NODE_ENV === "test") return;
+
+  if (env.NODE_ENV === "development" && env.EMAIL_LOG_PREVIEW) {
+    logger.warn(
+      { to: message.to, subject: message.subject, text: message.text },
+      "Development email preview; message was not sent",
+    );
+    return;
+  }
+
+  if (!env.RESEND_API_KEY) {
     logger.info("Email delivery disabled");
     return;
   }

@@ -2,6 +2,26 @@ import type { ErrorRequestHandler, RequestHandler } from "express";
 import { ApiError } from "../utils/apiError";
 import { logger } from "../config/logger";
 
+const databaseUnavailableCodes = new Set([
+  "P1001",
+  "P1002",
+  "P1008",
+  "P1017",
+  "P2024",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "EPIPE",
+  "08000",
+  "08001",
+  "08003",
+  "08006",
+  "57P01",
+  "57P02",
+  "57P03",
+  "53300",
+]);
+
 export const notFoundHandler: RequestHandler = (_req, _res, next) => {
   next(ApiError.notFound("Route not found", [], "NOT_FOUND"));
 };
@@ -26,7 +46,47 @@ export const errorHandler: ErrorRequestHandler = (
       typeof error === "object" && error !== null && "type" in error
         ? error.type
         : undefined;
-    switch (code ?? type) {
+    const driverCode =
+      error instanceof Error &&
+      error.cause &&
+      typeof error.cause === "object" &&
+      "code" in error.cause
+        ? error.cause.code
+        : undefined;
+    // node-postgres can emit a disconnected socket error without a PostgreSQL code.
+    const disconnected =
+      error instanceof Error &&
+      [
+        "Connection terminated unexpectedly",
+        "Connection terminated due to connection timeout",
+        "timeout exceeded when trying to connect",
+      ].includes(error.message);
+    const unavailable =
+      disconnected ||
+      [code, driverCode].some(
+        (value) =>
+          typeof value === "string" && databaseUnavailableCodes.has(value),
+      );
+    switch (unavailable ? "DATABASE_UNAVAILABLE" : (code ?? type)) {
+      case "DATABASE_UNAVAILABLE":
+        logger.warn(
+          {
+            code,
+            driverCode,
+            requestId: req.requestId,
+            method: req.method,
+            route: req.route?.path,
+          },
+          "Database connection temporarily unavailable",
+        );
+        problem = new ApiError(
+          503,
+          "The database connection was interrupted. Please try again.",
+          [],
+          "",
+          "DATABASE_UNAVAILABLE",
+        );
+        break;
       case "entity.parse.failed":
         problem = ApiError.badRequest(
           "Malformed JSON payload",
@@ -71,6 +131,8 @@ export const errorHandler: ErrorRequestHandler = (
             code,
             name: error instanceof Error ? error.name : undefined,
             requestId: req.requestId,
+            method: req.method,
+            route: req.route?.path,
           },
           "Unhandled application error",
         );
