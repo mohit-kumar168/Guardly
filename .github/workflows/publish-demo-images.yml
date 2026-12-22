@@ -37,5 +37,5 @@ jobs:
               --tag "$image" .
             # Azure consumes the Linux AMD64 image directly for this demo.
             docker image push --platform linux/amd64 "$image"
-            printf '- `%s`\n' "$image" >> "$GITHUB_STEP_SUMMARY"
+            printf -- '- `%s`\n' "$image" >> "$GITHUB_STEP_SUMMARY"
           done
