@@ -275,6 +275,11 @@ export const devicesRepository = {
         capabilities: {
           orderBy: { key: "asc" },
         },
+        policyDeliveries: {
+          orderBy: { receivedAt: "desc" },
+          take: 1,
+          select: { status: true, version: true, receivedAt: true },
+        },
         heartbeats: {
           orderBy: { at: "desc" },
           take: 1,

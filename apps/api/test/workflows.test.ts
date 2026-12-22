@@ -349,6 +349,25 @@ test.skipIf(!testUrl)(
       .set("Authorization", device)
       .expect(401);
 
+    for (const [platform, kind] of [["IOS", "ios"], ["BROWSER", "browser"]] as const) {
+      const code = await api.post(`${childPath}/pairings`)
+        .set("Authorization", parent).send({ platformHint: platform }).expect(201);
+      const client = await api.post("/api/v1/devices/pair")
+        .send({ code: code.body.data.code, device: { platform, appVersion: "1.0.0" } }).expect(201);
+      const clientPath = `/api/v1/devices/${client.body.data.deviceId}`;
+      const authorization = `Bearer ${client.body.data.accessToken}`;
+      const compiled = await api.get(`${clientPath}/policy`).set("Authorization", authorization).expect(200);
+      expect(compiled.body.data.compiled.kind).toBe(kind);
+      await api.put(`${clientPath}/capabilities`).set("Authorization", authorization).send({
+        capabilities: [{ key: "SCREEN_TIME_LIMIT", state: "PERMISSION_REQUIRED" }],
+      }).expect(204);
+      const version = compiled.body.data.compiled.policyVersion;
+      await api.post(`${clientPath}/policy/acknowledge`).set("Authorization", authorization)
+        .send({ version, status: "PARTIAL", appliedAt: new Date().toISOString() }).expect(200);
+      const detail = await api.get(clientPath).set("Authorization", parent).expect(200);
+      expect(detail.body.data.latestDelivery).toMatchObject({ version, status: "PARTIAL" });
+    }
+
     const rotation = await api
       .post("/api/v1/auth/refresh")
       .send({ refreshToken })

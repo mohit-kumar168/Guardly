@@ -410,7 +410,7 @@ export const devicesService = {
       throw ApiError.notFound("Device not found", [], "NOT_FOUND");
     }
 
-    const { capabilities, heartbeats, ...device } = record;
+    const { capabilities, heartbeats, policyDeliveries, ...device } = record;
     return {
       device,
       capabilities,
@@ -420,6 +420,7 @@ export const devicesService = {
         lastAckAt: device.lastAckAt,
       },
       latestHeartbeat: heartbeats[0] ?? null,
+      latestDelivery: policyDeliveries[0] ?? null,
     };
   },
 
