@@ -8,6 +8,8 @@
 !apps/mobile/**
 !apps/child-mobile/
 !apps/child-mobile/package.json
+!apps/browser-extension/
+!apps/browser-extension/package.json
 !apps/dashboard/
 !apps/dashboard/**
 **/.env

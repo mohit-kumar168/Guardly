@@ -1,0 +1,14 @@
+{
+  "name": "@guardly/browser-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun run build.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.1.36",
+    "typescript": "~6.0.3"
+  }
+}

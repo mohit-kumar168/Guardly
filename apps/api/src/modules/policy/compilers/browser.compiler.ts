@@ -90,6 +90,7 @@ export function compileBrowserPolicy(
       dayResetTime: doc.dayResetTime,
       payload: {
         mode: doc.web.mode,
+        dailyLimitMinutes: doc.screenTime.dailyLimitMinutes,
         dnrRules,
         categoryLists,
         safeSearch: doc.web.safeSearch,
@@ -98,7 +99,7 @@ export function compileBrowserPolicy(
             s.effect === "BLOCK_WEB" || s.effect === "BLOCK_ALL_EXCEPT_ALLOWED",
         ),
         exceptions: doc.exceptions.filter(
-          (ex) => ex.kind === "UNBLOCK_DOMAIN" || ex.kind === "LIFT_SCHEDULE",
+          (ex) => ex.kind === "UNBLOCK_DOMAIN" || ex.kind === "LIFT_SCHEDULE" || ex.kind === "EXTEND_DAILY_LIMIT",
         ),
         emergency: doc.emergency ?? { lock: false },
       },

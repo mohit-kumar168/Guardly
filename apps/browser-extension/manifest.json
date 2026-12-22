@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Guardly Child",
+  "description": "Apply your family’s website rules, schedules and browser time limits in this profile.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "137",
+  "permissions": ["storage", "alarms", "declarativeNetRequest", "idle"],
+  "optional_permissions": ["tabs"],
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "action": { "default_popup": "popup.html" },
+  "incognito": "not_allowed"
+}
