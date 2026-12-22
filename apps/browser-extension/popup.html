@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Guardly Child</title>
+<style>
+body { font: 14px system-ui; width: 290px; padding: 12px; }
+form, section { display: grid; gap: 10px; }
+[hidden] { display: none; }
+button, input { font: inherit; padding: 5px; }
+</style>
+<h1>Guardly Child</h1>
+<p id="state" role="status">Checking device…</p>
+<form id="pair" hidden>
+  <label>Parent pairing code <input name="code" required maxlength="32"></label>
+  <button>Pair browser</button>
+</form>
+<section id="controls" hidden>
+  <button type="button" id="sync">Sync now</button>
+  <button type="button" id="limits">Enable active-tab time limits</button>
+  <label><input type="checkbox" id="report"> Share website domains and active time with my parent</label>
+</section>
+<p>Rules apply to this browser profile. Browser time counts only while an eligible web tab is focused and the computer is active. Reporting shares domains and active time, with no page contents or full URLs.</p>
+<script type="module" src="popup.js"></script>
+</html>
