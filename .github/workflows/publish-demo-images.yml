@@ -28,6 +28,7 @@ jobs:
             docker build --platform linux/amd64 --target "$target" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --tag "$image" .
-            docker push "$image"
+            # Azure consumes the Linux AMD64 image directly for this demo.
+            docker image push --platform linux/amd64 "$image"
             printf '- `%s`\n' "$image" >> "$GITHUB_STEP_SUMMARY"
           done
