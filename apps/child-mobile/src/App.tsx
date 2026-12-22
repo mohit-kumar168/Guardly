@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  AppState, Button, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View,
+  AppState, Platform, Button, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import IOSScreen from './IOSScreen';
 import { readSession } from './api';
 import { enableBackgroundSync } from './background';
 import { protection, type Policy, type Status } from './protection';
 import { pairDevice, synchronize } from './sync';
 
 export default function App() {
+  return Platform.OS === "ios" ? <IOSScreen /> : <AndroidScreen />;
+}
+
+function AndroidScreen() {
   const [paired, setPaired] = useState<boolean | null>(null);
   const [code, setCode] = useState('');
   const [name, setName] = useState('Android device');

@@ -1,1 +1,1 @@
-{"platforms":["android"],"android":{"modules":["com.guardly.protection.ProtectionModule"]}}
+{"platforms":["android","ios"],"apple":{"modules":["GuardlyProtectionModule"]},"android":{"modules":["com.guardly.protection.ProtectionModule"]}}

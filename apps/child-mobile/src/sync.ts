@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import { iosProtection } from './ios';
 import { ApiFailure, json, readSession, request, saveSession, type Session, type SignedPolicy } from './api';
 import { protection, type Policy, type Status } from './protection';
 
@@ -6,6 +8,8 @@ interface QueuedActivity {
   type: 'sessions' | 'blockedAttempts';
   data: Record<string, string | number>;
 }
+
+const isIOS = Platform.OS === 'ios';
 
 let syncing: Promise<void> | undefined;
 let pairedDevice: string | undefined;
@@ -20,21 +24,22 @@ export function synchronize() {
 }
 
 export async function pairDevice(code: string, name: string) {
-  if (!protection) throw new Error('Open the Guardly Android development build.');
+  const native = isIOS ? iosProtection : protection;
+  if (!native) throw new Error('Open the Guardly Android development build.');
   const { data } = await request<Session & { serverTime: string; initialPolicy: SignedPolicy | null }>('/devices/pair',
-    json('POST', { code, device: { name, platform: 'ANDROID', enforcementTier: 'STANDARD', appVersion: '1.0.0' } }));
+    json('POST', { code, device: { name, platform: isIOS ? 'IOS' : 'ANDROID', enforcementTier: isIOS ? 'SCREEN_TIME_CHILD' : 'STANDARD', appVersion: '1.0.0' } }));
   if (!data) throw new Error('Pairing response was empty.');
   const { initialPolicy, serverTime, ...session } = data;
-  await protection.clear();
+  await native.clear();
   await saveSession(session);
-  await protection.recordServerTime(serverTime);
+  if (!isIOS) await protection?.recordServerTime(serverTime);
   if (initialPolicy) {
-    await protection.apply(initialPolicy.jws, JSON.stringify({ keys: session.signingKeys }), session.deviceId);
+    await native.apply(initialPolicy.jws, JSON.stringify({ keys: session.signingKeys }), session.deviceId);
   }
 }
 
 async function sync() {
-  const native = protection;
+  const native = isIOS ? iosProtection : protection;
   let session = await readSession();
   if (!native || !session) return;
   const deviceId = session.deviceId;
@@ -72,12 +77,54 @@ async function sync() {
     }
   };
 
-  const status = await native.status();
+  if (isIOS && iosProtection) {
+    const status = await iosProtection.status();
+    const available = [
+      ...['APP_BLOCK', 'WEB_DOMAIN_BLOCK', 'WEB_ALLOWLIST_MODE'].map(key => ({
+        key, state: status.authorized ? 'ACTIVE' : 'PERMISSION_REQUIRED',
+      })),
+      ...['APP_DAILY_LIMIT', 'SCREEN_TIME_LIMIT', 'SCHEDULE'].map(key => ({
+        key, state: !status.monitorAvailable ? 'UNSUPPORTED' : status.authorized ? 'ACTIVE' : 'PERMISSION_REQUIRED',
+      })),
+    ];
+    const heartbeat = await send<{ serverTime: string }>('/heartbeat', json('POST', {
+      appVersion: '1.0.0', permissions: { screen_time: status.authorized, monitor: status.monitorAvailable },
+    }));
+    const signature = JSON.stringify(available);
+    if (lastCapabilities !== signature) {
+      await send('/capabilities', json('PUT', { capabilities: available }));
+      lastCapabilities = signature;
+    }
+    const reply = await send<SignedPolicy>('/policy', etag ? { headers: { 'If-None-Match': etag } } : {});
+    if (reply.data) {
+      await iosProtection.apply(reply.data.jws, JSON.stringify({ keys: session.signingKeys }), deviceId);
+      etag = reply.etag;
+    }
+    const current = await iosProtection.status();
+    if (current.policy && current.policyValid) {
+      const version: number = JSON.parse(current.policy).policyVersion;
+      const reasons = [...new Set(current.authorized ? current.reasons : ['IOS_AUTHORIZATION_REQUIRED'])];
+      const ack = JSON.stringify([version, reasons]);
+      if (lastAck !== ack) {
+        await send('/policy/acknowledge', json('POST', {
+          version, status: reasons.length ? 'PARTIAL' : 'APPLIED',
+          results: reasons.map(reasonCode => ({ capability: 'IOS_POLICY', status: 'PARTIAL', reasonCode })),
+          appliedAt: heartbeat.data?.serverTime ?? new Date().toISOString(),
+        }));
+        lastAck = ack;
+      }
+    }
+    return;
+  }
+
+  if (!protection) return;
+  const android = protection;
+  const status = await android.status();
   const available = capabilities(status);
   const heartbeat = await send<{ serverTime: string }>('/heartbeat', json('POST', { appVersion: '1.0.0',
     permissions: { usage_access: status.usage, overlay: status.overlay, usage_service: status.usageRunning, vpn: status.vpnRunning },
     deviceTime: new Date().toISOString() }));
-  if (heartbeat.data) await native.recordServerTime(heartbeat.data.serverTime);
+  if (heartbeat.data) await android.recordServerTime(heartbeat.data.serverTime);
   const capabilitySignature = JSON.stringify(available);
   if (capabilitySignature !== lastCapabilities) {
     await send('/capabilities', json('PUT', { capabilities: available }));
@@ -86,10 +133,10 @@ async function sync() {
   const policyReply = await send<SignedPolicy>('/policy', etag ? { headers: { 'If-None-Match': etag } } : {});
   if (policyReply.data) {
     if (!session) return;
-    await native.apply(policyReply.data.jws, JSON.stringify({ keys: session.signingKeys }), deviceId);
+    await android.apply(policyReply.data.jws, JSON.stringify({ keys: session.signingKeys }), deviceId);
     etag = policyReply.etag;
   }
-  const current = await native.status();
+  const current = await android.status();
   if (current.policy && current.policyValid) {
     const policy: Policy = JSON.parse(current.policy);
     const results = available.map(({ key, state }) => ({
@@ -112,17 +159,17 @@ async function sync() {
     }
   }
 
-  const queue: QueuedActivity[] = JSON.parse(await native.activity());
+  const queue: QueuedActivity[] = JSON.parse(await android.activity());
   const events = queue.slice(0, 200);
   if (events.length) {
     // Event IDs remain stable across retries and the backend deduplicates them per device.
-    const batchId = await native.batchId(events.map(({ id }) => id));
+    const batchId = await android.batchId(events.map(({ id }) => id));
     await send('/activities/batch', json('POST', {
       batchId,
       sessions: events.filter((event) => event.type === 'sessions').map(({ id, data }) => ({ ...data, clientSessionId: id })),
       blockedAttempts: events.filter((event) => event.type === 'blockedAttempts').map(({ id, data }) => ({ ...data, clientEventId: id })),
     }));
-    await native.removeActivity(events.map(({ id }) => id));
+    await android.removeActivity(events.map(({ id }) => id));
   }
 }
 
