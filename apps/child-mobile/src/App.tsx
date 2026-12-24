@@ -90,11 +90,11 @@ function AndroidScreen() {
             {page === 'setup' ? <View style={styles.card}>
               <Text style={styles.heading}>Protection setup</Text>
               <Text>Usage access measures time spent in apps. Guardly shares usage summaries and blocked attempts with your parent.</Text>
-              <Button title={status?.usage ? 'Review usage access' : 'Grant usage access'}
-                onPress={() => void act(() => protection?.openPermission('usage'))} />
+              {status && (status.usage ? <Text>Usage access granted</Text> :
+                <Button title="Grant usage access" onPress={() => void act(() => protection?.openPermission('usage'))} />)}
               <Text>Display over other apps lets Guardly show a restriction notice when an app is blocked or its time runs out.</Text>
-              <Button title={status?.overlay ? 'Review display permission' : 'Grant display permission'}
-                onPress={() => void act(() => protection?.openPermission('overlay'))} />
+              {status && (status.overlay ? <Text>Display permission granted</Text> :
+                <Button title="Grant display permission" onPress={() => void act(() => protection?.openPermission('overlay'))} />)}
               <Button title={status?.usageRunning ? 'Screen-time service running' : 'Start screen-time protection'}
                 disabled={!status?.usage || status.usageRunning} onPress={() => void act(() => protection?.startUsage())} />
               <Text>Android asks for VPN consent so Guardly can check DNS requests against your parent&apos;s website rules.</Text>

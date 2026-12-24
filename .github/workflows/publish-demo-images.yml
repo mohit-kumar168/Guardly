@@ -15,8 +15,15 @@ jobs:
 
       - name: Sign in to GHCR
         env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          GHCR_PUBLISH_TOKEN: ${{ secrets.GHCR_PUBLISH_TOKEN }}
+          GHCR_JOB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "$GHCR_PUBLISH_TOKEN" ]; then
+            echo "Using the configured GHCR publishing token."
+            printf '%s' "$GHCR_PUBLISH_TOKEN" | docker login ghcr.io --username "$GITHUB_REPOSITORY_OWNER" --password-stdin
+          else
+            printf '%s' "$GHCR_JOB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          fi
 
       - name: Build and push the API and dashboard
         run: |
@@ -28,6 +35,7 @@ jobs:
             docker build --platform linux/amd64 --target "$target" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --tag "$image" .
-            docker push "$image"
-            printf '- `%s`\n' "$image" >> "$GITHUB_STEP_SUMMARY"
+            # Azure consumes the Linux AMD64 image directly for this demo.
+            docker image push --platform linux/amd64 "$image"
+            printf -- '- `%s`\n' "$image" >> "$GITHUB_STEP_SUMMARY"
           done

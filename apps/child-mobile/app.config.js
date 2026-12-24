@@ -4,6 +4,7 @@ module.exports = {
     slug: 'guardly-child',
     platforms: ['android', 'ios'],
     version: '1.0.0',
+    icon: './assets/GuardlyChildAppIcon.png',
     android: { package: 'com.guardly.child', allowBackup: false },
     ios: { bundleIdentifier: 'com.guardly.child', entitlements: {
       'com.apple.developer.family-controls': true,
