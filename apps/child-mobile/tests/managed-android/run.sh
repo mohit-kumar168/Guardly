@@ -44,11 +44,17 @@ echo "Enroll Guardly on the fresh emulator"
 adb shell dpm set-device-owner com.guardly.child/com.guardly.protection.GuardlyDeviceAdminReceiver
 
 verify_policy() {
-  local result
-  result=$(adb shell am instrument -w -e operation "$1" \
-    com.guardly.child.test/com.guardly.child.ManagedBlockingInstrumentation)
+  local result adb_status=0
+  # Android's pretty output hides the result code when the runner supplies a stream.
+  result=$(adb shell am instrument -w -r -e operation "$1" \
+    com.guardly.child.test/com.guardly.child.ManagedBlockingInstrumentation) || adb_status=$?
   printf '%s\n' "$result"
-  [[ "$result" == *"$2"* && "$result" == *'INSTRUMENTATION_CODE: -1'* ]]
+  if (( adb_status != 0 )) ||
+    ! grep -Fxq "INSTRUMENTATION_RESULT: stream=$2" <<< "${result//$'\r'/}" ||
+    ! grep -Fxq 'INSTRUMENTATION_CODE: -1' <<< "${result//$'\r'/}"; then
+    printf 'Instrumentation failed during %s (adb exit status %s).\n' "$1" "$adb_status" >&2
+    return 1
+  fi
 }
 
 verify_policy block GUARDLY_BLOCK_OK
