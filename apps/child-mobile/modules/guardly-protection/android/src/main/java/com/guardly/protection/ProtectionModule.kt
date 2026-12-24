@@ -26,7 +26,10 @@ class ProtectionModule : Module() {
         JSONObject(prefs.getString("usage", "{}") ?: "{}") else JSONObject()
       val excluded = rules?.payload?.strings("alwaysAllowed").orEmpty()
       val total = usage.keys().asSequence().filter { it !in excluded }.sumOf { usage.optLong(it) } / 1000
-      mapOf("usage" to hasUsage(context), "overlay" to Settings.canDrawOverlays(context),
+      val managed = ManagedAppBlocking(context)
+      mapOf("deviceOwner" to managed.isOwner,
+        "managedWarnings" to prefs.getStringSet("managed_warnings", emptySet()).orEmpty().sorted(),
+        "usage" to hasUsage(context), "overlay" to Settings.canDrawOverlays(context),
         "usageRunning" to UsageService.active, "vpnRunning" to DnsService.active,
         "policy" to policy?.toString(), "policyValid" to (rules?.valid ?: false),
         "usageByApp" to usage.toString(), "remainingSeconds" to rules?.dailyLimit?.let { (it - total).coerceAtLeast(0) },
@@ -44,6 +47,7 @@ class ProtectionModule : Module() {
       if (intent != null) context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     AsyncFunction("startUsage") {
+      check(!ManagedAppBlocking(context).isOwner) { "Managed mode uses Android app suspension" }
       check(hasUsage(context)) { "Grant usage access first" }
       context.startForegroundService(Intent(context, UsageService::class.java))
     }
@@ -78,11 +82,21 @@ class ProtectionModule : Module() {
         val prior = Store.policy(context)
         require(prior == null || (prior.getString("deviceId") == deviceId &&
           policy.getInt("policyVersion") >= prior.getInt("policyVersion"))) { "Older policy rejected" }
-        check(Store.prefs(context).edit().putString("policy", policy.toString()).commit())
+        val managed = ManagedAppBlocking(context)
+        val warnings = if (policy.optString("tier") == "DEVICE_OWNER" && managed.isOwner) {
+          context.stopService(Intent(context, UsageService::class.java))
+          managed.apply(policy)
+        } else {
+          check(managed.release()) { "Android did not release all managed app blocks" }
+          if (policy.optString("tier") == "DEVICE_OWNER") listOf("MANAGED_ENROLLMENT_REQUIRED") else emptyList()
+        }
+        check(Store.prefs(context).edit().putString("policy", policy.toString())
+          .putStringSet("managed_warnings", warnings.toSet()).commit())
       }
     }
     AsyncFunction("clear") {
       synchronized(Store) {
+        check(ManagedAppBlocking(context).release()) { "Android did not release all managed app blocks" }
         Store.prefs(context).edit().clear().commit()
         context.stopService(Intent(context, UsageService::class.java))
         context.stopService(Intent(context, DnsService::class.java))

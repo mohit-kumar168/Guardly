@@ -25,9 +25,11 @@ export function synchronize() {
 
 export async function pairDevice(code: string, name: string) {
   const native = isIOS ? iosProtection : protection;
-  if (!native) throw new Error('Open the Guardly Android development build.');
+  if (!native) throw new Error('Open the Guardly development build.');
+  const deviceOwner = !isIOS && (await protection?.status())?.deviceOwner;
+  const enforcementTier = isIOS ? 'SCREEN_TIME_CHILD' : deviceOwner ? 'DEVICE_OWNER' : 'STANDARD';
   const { data } = await request<Session & { serverTime: string; initialPolicy: SignedPolicy | null }>('/devices/pair',
-    json('POST', { code, device: { name, platform: isIOS ? 'IOS' : 'ANDROID', enforcementTier: isIOS ? 'SCREEN_TIME_CHILD' : 'STANDARD', appVersion: '1.0.0' } }));
+    json('POST', { code, device: { name, platform: isIOS ? 'IOS' : 'ANDROID', enforcementTier, appVersion: '1.0.0' } }));
   if (!data) throw new Error('Pairing response was empty.');
   const { initialPolicy, serverTime, ...session } = data;
   await native.clear();
@@ -122,7 +124,7 @@ async function sync() {
   const status = await android.status();
   const available = capabilities(status);
   const heartbeat = await send<{ serverTime: string }>('/heartbeat', json('POST', { appVersion: '1.0.0',
-    permissions: { usage_access: status.usage, overlay: status.overlay, usage_service: status.usageRunning, vpn: status.vpnRunning },
+    permissions: { usage_access: status.usage, overlay: status.overlay, usage_service: status.usageRunning, vpn: status.vpnRunning, device_owner: !!status.deviceOwner },
     deviceTime: new Date().toISOString() }));
   if (heartbeat.data) await android.recordServerTime(heartbeat.data.serverTime);
   const capabilitySignature = JSON.stringify(available);
@@ -139,12 +141,16 @@ async function sync() {
   const current = await android.status();
   if (current.policy && current.policyValid) {
     const policy: Policy = JSON.parse(current.policy);
-    const results = available.map(({ key, state }) => ({
+    const managed = policy.tier === 'DEVICE_OWNER';
+    const relevant = managed ? available.filter(({ key }) =>
+      key === 'APP_BLOCK' || (key === 'WEB_DOMAIN_BLOCK' && policy.payload.dns.blocked.length > 0)
+    ) : available;
+    const results = relevant.map(({ key, state }) => ({
       capability: key,
       status: state === 'ACTIVE' ? 'APPLIED' : 'PARTIAL',
       ...(state !== 'ACTIVE' ? { reasonCode: state } : {}),
     }));
-    for (const rule of policy.unsupportedRules) {
+    for (const rule of [...policy.unsupportedRules, ...(current.managedWarnings ?? [])]) {
       results.push({ capability: 'ANDROID_POLICY', status: 'SKIPPED_UNSUPPORTED', reasonCode: rule });
     }
     if (policy.payload.dns.safeSearch || policy.payload.dns.categoryLists.length) {
@@ -175,6 +181,12 @@ async function sync() {
 
 function capabilities(status: Status) {
   const usage = !status.usage ? 'PERMISSION_REQUIRED' : status.usageRunning ? 'ACTIVE' : 'DEGRADED';
+  if (status.deviceOwner) return [
+    { key: 'APP_BLOCK', state: status.managedWarnings?.includes('MANAGED_PACKAGE_UPDATE_REJECTED') ? 'DEGRADED' : 'ACTIVE' },
+    ...['APP_USAGE_READ', 'APP_USAGE_REPORTING', 'APP_DAILY_LIMIT', 'SCREEN_TIME_LIMIT', 'SCHEDULE'].map(key => ({ key, state: 'UNSUPPORTED' })),
+    { key: 'WEB_DOMAIN_BLOCK', state: status.vpnRunning ? 'ACTIVE' : 'PERMISSION_REQUIRED' },
+    { key: 'WEB_ALLOWLIST_MODE', state: status.vpnRunning ? 'ACTIVE' : 'PERMISSION_REQUIRED' },
+  ];
   const blocking = !status.usage || !status.overlay ? 'PERMISSION_REQUIRED' : usage;
   const web = status.vpnRunning ? 'ACTIVE' : 'PERMISSION_REQUIRED';
   return [
