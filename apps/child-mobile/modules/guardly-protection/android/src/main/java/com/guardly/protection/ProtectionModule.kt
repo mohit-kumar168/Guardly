@@ -33,12 +33,15 @@ class ProtectionModule : Module() {
         "activeSchedules" to rules?.schedules.orEmpty().map { it.optString("name") })
     }
     AsyncFunction("openPermission") { key: String ->
+      // Recheck Android's current state in case the app screen has not refreshed yet.
       val intent = when (key) {
-        "usage" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-        "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+        "usage" -> if (hasUsage(context)) null else Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        "overlay" -> if (Settings.canDrawOverlays(context)) null else {
+          Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+        }
         else -> error("Unknown permission")
       }
-      context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      if (intent != null) context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     AsyncFunction("startUsage") {
       check(hasUsage(context)) { "Grant usage access first" }
