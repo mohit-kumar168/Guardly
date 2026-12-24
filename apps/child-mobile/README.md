@@ -94,3 +94,7 @@ Use an authorized spare phone or emulator. The existing Android Standard mode re
 4. Try opening the target app after a reboot and while offline. Verify that ordinary Settings cannot unsuspend it. Then remove the rule, sync, and confirm the app opens again. Delete the device pairing only after confirming that the phone can reach the server and release the blocks.
 
 This pilot applies explicit, unscheduled app blocks to eligible apps. System apps, launchers, the default dialer and keyboard, and parent-exempt packages stay outside the suspension set. Managed per-app limits, schedules, device-wide time limits, unattended re-enrollment, production QR provisioning, and managed exit need separate validation. Policy revocation can release Guardly's app suspensions on sync. It does not unenroll the phone as Device Owner.
+
+### Cloud test for the managed pilot
+
+Pushing the test files to `feat/android-managed-mode` starts **Test Android managed blocking** in GitHub Actions. The job uses a fresh Android 13 emulator and a disposable app. It enrolls Guardly, invokes its native blocking code from test instrumentation, checks Android's suspension state and launch behavior, then restores access. The cloud test uses no Azure credentials or personal phone. Dashboard delivery and Android Go compatibility are separate tests.
