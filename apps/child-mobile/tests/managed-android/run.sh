@@ -20,15 +20,19 @@ android {
 GRADLE
 fi
 
+echo "Build the test fixture APK"
 javac --release 8 -cp "$sdk_jar" -d "$fixture_dir/classes" "$source_dir/FixtureActivity.java"
 "$sdk_tools/d8" --min-api 33 --lib "$sdk_jar" --output "$fixture_dir/dex" \
   "$fixture_dir/classes/com/guardly/testfixture/FixtureActivity.class"
-"$sdk_tools/aapt" package -f -M "$source_dir/fixture-manifest.xml" -I "$sdk_jar" -F "$fixture_dir/fixture-unsigned.apk"
+# AAPT requires the manifest basename to be AndroidManifest.xml.
+cp "$source_dir/fixture-manifest.xml" "$fixture_dir/AndroidManifest.xml"
+"$sdk_tools/aapt" package -f -M "$fixture_dir/AndroidManifest.xml" -I "$sdk_jar" -F "$fixture_dir/fixture-unsigned.apk"
 zip -q -j "$fixture_dir/fixture-unsigned.apk" "$fixture_dir/dex/classes.dex"
 "$sdk_tools/zipalign" -f 4 "$fixture_dir/fixture-unsigned.apk" "$fixture_dir/fixture-aligned.apk"
 "$sdk_tools/apksigner" sign --ks android/app/debug.keystore --ks-pass pass:android \
   --key-pass pass:android --out "$fixture_dir/fixture.apk" "$fixture_dir/fixture-aligned.apk"
 
+echo "Build Guardly and its instrumentation APK"
 (cd android && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest \
   -PreactNativeArchitectures=x86_64 --max-workers=2 --console=plain)
 
