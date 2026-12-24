@@ -89,6 +89,7 @@ function AndroidScreen() {
             </View>
             {page === 'setup' ? <View style={styles.card}>
               <Text style={styles.heading}>Protection setup</Text>
+              {status?.deviceOwner ? <Text>Managed app blocking. Your parent applies app blocks from the dashboard.</Text> : <>
               <Text>Usage access measures time spent in apps. Guardly shares usage summaries and blocked attempts with your parent.</Text>
               {status && (status.usage ? <Text>Usage access granted</Text> :
                 <Button title="Grant usage access" onPress={() => void act(() => protection?.openPermission('usage'))} />)}
@@ -97,6 +98,7 @@ function AndroidScreen() {
                 <Button title="Grant display permission" onPress={() => void act(() => protection?.openPermission('overlay'))} />)}
               <Button title={status?.usageRunning ? 'Screen-time service running' : 'Start screen-time protection'}
                 disabled={!status?.usage || status.usageRunning} onPress={() => void act(() => protection?.startUsage())} />
+              </>}
               <Text>Android asks for VPN consent so Guardly can check DNS requests against your parent&apos;s website rules.</Text>
               <Button title={status?.vpnRunning ? 'Website protection running' : 'Start website protection'}
                 disabled={status?.vpnRunning} onPress={() => void act(() => protection?.startVpn())} />
@@ -105,7 +107,9 @@ function AndroidScreen() {
                 <Text style={styles.heading}>Screen time remaining</Text>
                 <Text>{policy && status ? status.remainingSeconds == null ? 'No daily limit set'
                   : `${Math.ceil(status.remainingSeconds / 60)} minutes` : 'Waiting for a current policy'}</Text>
-                <Text>App protection {status?.usage && status.overlay && status.usageRunning ? 'on' : 'off'}</Text>
+                <Text>App protection {status?.deviceOwner
+                  ? policy?.tier === 'DEVICE_OWNER' ? 'managed by Android' : 'waiting for managed pairing'
+                  : status?.usage && status.overlay && status.usageRunning ? 'on' : 'off'}</Text>
                 <Text>Website protection {status?.vpnRunning ? 'on' : 'off'}</Text>
               </View>
               <View style={styles.card}>
@@ -118,17 +122,18 @@ function AndroidScreen() {
                   {!policy.payload.dns.blocked.length && <Text>No parent-configured blocked websites</Text>}
                 </>}
               </View>
-              <View style={styles.card}>
+              {!status?.deviceOwner && <View style={styles.card}>
                 <Text style={styles.heading}>App usage this policy day</Text>
                 {!Object.keys(usage).length ? <Text>No usage recorded yet</Text>
                   : Object.entries(usage).sort((a, b) => b[1] - a[1]).map(([pkg, milliseconds]) =>
                     <Text key={pkg}>{pkg} · {Math.floor(milliseconds / 1000)} seconds</Text>)}
-              </View>
+              </View>}
             </>}
             <View style={styles.card}>
               <Text style={styles.heading}>Device synchronization</Text>
               <Text>{policy ? `Policy version ${policy.policyVersion}${status?.policyValid ? '' : ' · stale, cached rules in use'}` : 'No policy cached'}</Text>
               <Text>{syncMessage}</Text>
+              {!!status?.managedWarnings?.length && <Text>Some managed rules could not be applied. See the parent dashboard for details.</Text>}
               <Button title="Sync now" disabled={pending} onPress={() => void act(refresh)} />
             </View>
           </>}

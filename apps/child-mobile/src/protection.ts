@@ -3,6 +3,7 @@ import { requireOptionalNativeModule } from 'expo';
 export interface Policy {
   policyVersion: number;
   validUntil: string;
+  tier?: string;
   unsupportedRules: string[];
   payload: {
     appRules: { pkg: string; action: string; limitSeconds?: number }[];
@@ -13,6 +14,8 @@ export interface Policy {
 }
 
 export interface Status {
+  deviceOwner?: boolean;
+  managedWarnings?: string[];
   usage: boolean;
   overlay: boolean;
   usageRunning: boolean;
